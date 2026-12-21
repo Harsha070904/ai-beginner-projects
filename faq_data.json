@@ -1,0 +1,127 @@
+[
+  {
+    "question": "Can you say hello?",
+    "keywords": ["hi", "hello", "hey"],
+    "answer": "Hi there! I'm happy to help. You can ask me about orders, shipping, payments, returns, or other store questions."
+  },
+  {
+    "question": "What are your store hours?",
+    "keywords": ["hours", "open", "opening", "closed", "time"],
+    "answer": "Our online store is available all day, every day. Our support team is available Monday to Friday, 9 AM to 5 PM."
+  },
+  {
+    "question": "How can I contact customer support?",
+    "keywords": ["contact", "support", "help", "phone", "email"],
+    "answer": "You can email our friendly support team at help@example.com. We usually reply within one business day."
+  },
+  {
+    "question": "Where is my order?",
+    "keywords": ["order", "track", "tracking", "package", "delivery"],
+    "answer": "When your order ships, we send a tracking link to your email. Please check that email to see where your package is."
+  },
+  {
+    "question": "How long does shipping take?",
+    "keywords": ["shipping", "ship", "delivery", "arrive", "long"],
+    "answer": "Standard shipping usually takes 3 to 5 business days after your order ships."
+  },
+  {
+    "question": "Do you offer free shipping?",
+    "keywords": ["free", "shipping", "cost", "price", "delivery"],
+    "answer": "Yes. Standard shipping is free on orders of $50 or more before tax."
+  },
+  {
+    "question": "Can I change or cancel my order?",
+    "keywords": ["change", "cancel", "edit", "order", "modify"],
+    "answer": "If your order has not shipped yet, contact us as soon as possible at help@example.com. We will try to make the change."
+  },
+  {
+    "question": "What is your return policy?",
+    "keywords": ["return", "returns", "policy", "send", "back"],
+    "answer": "Unused items can be returned within 30 days of delivery. Please contact support to get return instructions."
+  },
+  {
+    "question": "How do I get a refund?",
+    "keywords": ["refund", "money", "back", "return", "reimburse"],
+    "answer": "After we receive and check your returned item, we will send the refund to your original payment method. It may take 5 to 10 business days to appear."
+  },
+  {
+    "question": "Which payment methods do you accept?",
+    "keywords": ["payment", "pay", "card", "visa", "mastercard"],
+    "answer": "We accept major credit and debit cards, including Visa and Mastercard."
+  },
+  {
+    "question": "Is it safe to shop on your website?",
+    "keywords": ["safe", "secure", "security", "website", "privacy"],
+    "answer": "We take care to protect your information and use secure checkout. Never share your password with anyone."
+  },
+  {
+    "question": "Do I need an account to order?",
+    "keywords": ["account", "sign", "register", "guest", "order"],
+    "answer": "You can check out as a guest. Creating an account is optional and can make it easier to view your orders."
+  },
+  {
+    "question": "How can I reset my password?",
+    "keywords": ["password", "reset", "forgot", "login", "sign"],
+    "answer": "Choose 'Forgot password' on the sign-in page and follow the instructions sent to your email."
+  },
+  {
+    "question": "Do you ship internationally?",
+    "keywords": ["international", "country", "countries", "worldwide", "ship"],
+    "answer": "At this time, we ship to addresses in the United States only."
+  },
+  {
+    "question": "Can I use a discount code?",
+    "keywords": ["discount", "code", "coupon", "promo", "promotion"],
+    "answer": "Enter your discount code in the box at checkout, then select Apply before placing your order."
+  },
+  {
+    "question": "What should I do if an item arrives damaged?",
+    "keywords": ["damaged", "broken", "arrives", "arrived", "defective"],
+    "answer": "We are sorry about that. Email help@example.com within 7 days with your order number and a photo of the damaged item."
+  },
+  {
+    "question": "Can I exchange an item?",
+    "keywords": ["exchange", "swap", "different", "size", "replace"],
+    "answer": "Please contact support within 30 days of delivery. We can explain the exchange options for your item."
+  },
+  {
+    "question": "How do I know if an item is in stock?",
+    "keywords": ["stock", "available", "inventory", "sold", "item"],
+    "answer": "The product page shows whether an item is available. If it is sold out, check back later for updates."
+  },
+  {
+    "question": "Will I get an order confirmation?",
+    "keywords": ["confirmation", "confirm", "receipt", "email", "order"],
+    "answer": "Yes. We send an order confirmation email after checkout. If you do not see it, check your spam folder."
+  },
+  {
+    "question": "Why was my payment declined?",
+    "keywords": ["declined", "payment", "card", "charge", "failed"],
+    "answer": "Check that your card details and billing address are correct, or ask your bank whether it blocked the payment."
+  },
+  {
+    "question": "Do you charge sales tax?",
+    "keywords": ["tax", "sales", "charge", "total", "cost"],
+    "answer": "Any required sales tax is calculated and shown at checkout before you place your order."
+  },
+  {
+    "question": "Can I change my shipping address?",
+    "keywords": ["address", "shipping", "change", "delivery", "destination"],
+    "answer": "Contact support as soon as possible. We may be able to update the address if your order has not shipped."
+  },
+  {
+    "question": "How can I unsubscribe from emails?",
+    "keywords": ["unsubscribe", "emails", "email", "stop", "newsletter"],
+    "answer": "Select the unsubscribe link at the bottom of one of our promotional emails. Order updates may still be sent."
+  },
+  {
+    "question": "Do you have a physical store?",
+    "keywords": ["physical", "store", "shop", "location", "address"],
+    "answer": "We are an online-only store and do not have a public physical location."
+  },
+  {
+    "question": "What should I do if I received the wrong item?",
+    "keywords": ["wrong", "incorrect", "item", "order", "received"],
+    "answer": "Please email help@example.com with your order number and a description of what you received. We will help make it right."
+  }
+]
