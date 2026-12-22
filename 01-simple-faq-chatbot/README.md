@@ -1,122 +1,288 @@
 # Simple FAQ Chatbot
 
-A small FAQ chatbot that runs on your Windows computer. It uses Python, a local JSON file, and Streamlit to show a chat page in your web browser.
+A beginner-friendly FAQ chatbot built using Python and Streamlit. It answers frequently asked questions using a locally stored JSON file and simple keyword matching.
 
-This project does **not** use OpenAI, Gemini, Groq, paid services, API keys, machine learning, or an internet-based AI service. The chatbot finds answers in the FAQ list saved on your computer.
+The project also demonstrates software development and deployment practices using **pytest, Docker, GitHub Actions, Docker Hub, and Render**.
 
-## What is in this project?
+**Live Demo:** https://simple-faq-chatbot.onrender.com
+
+## Features
+
+- Interactive chatbot interface using Streamlit.
+- Local FAQ storage using JSON.
+- Keyword-based question matching.
+- Automatic fallback responses for unknown questions.
+- Clear Chat functionality.
+- Input cleaning and validation.
+- Automated testing using pytest.
+- Docker containerization.
+- Continuous Integration using GitHub Actions.
+- Cloud deployment using Render.
+
+## Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| Python | Core programming language |
+| Streamlit | Chatbot user interface |
+| JSON | FAQ data storage |
+| pytest | Automated testing |
+| Docker | Application containerization |
+| GitHub Actions | Continuous Integration |
+| Docker Hub | Docker image storage |
+| Render | Cloud deployment |
+
+## Project Structure
 
 ```text
-simple-faq-chatbot/
-├── app.py             # Shows the chat page
-├── chatbot.py         # Loads FAQs and finds answers
-├── faq_data.json      # Stores questions, keywords, and answers
-├── requirements.txt   # Lists the extra Python package needed
-└── README.md          # This guide
+ai-beginner-projects/
+│
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+│
+└── 01-simple-faq-chatbot/
+    ├── app.py
+    ├── chatbot.py
+    ├── faq_data.json
+    ├── requirements.txt
+    ├── Dockerfile
+    ├── .dockerignore
+    ├── README.md
+    │
+    └── tests/
+        └── test_chatbot.py
 ```
 
-- **`app.py`** uses Streamlit to show the welcome message, chat messages, question box, and Clear Chat button.
-- **`chatbot.py`** cleans the question and compares its words with the FAQ keywords.
-- **`faq_data.json`** is the local list of questions and answers.
-- **`requirements.txt`** tells Python which package to install. In this project, that package is Streamlit.
+## How the Chatbot Works
 
-## What you need
+1. The user enters a question in the Streamlit chat interface.
+2. The application sends the question to the chatbot logic.
+3. The chatbot cleans the question by converting it to lowercase and removing common punctuation.
+4. It compares the words in the question with keywords stored in `faq_data.json`.
+5. It selects the FAQ answer with the highest number of matching keywords.
+6. If no keywords match, it returns a fallback response.
+7. Streamlit displays the answer to the user.
 
-- A Windows computer
+### Architecture
+
+```text
+       User
+        |
+        v
+  Streamlit Interface
+       (app.py)
+        |
+        v
+   Chatbot Logic
+    (chatbot.py)
+        |
+        v
+   Load FAQ Data
+   (faq_data.json)
+        |
+        v
+  Keyword Matching
+        |
+        v
+  Matching FAQ Found?
+      /       \
+    Yes        No
+     |          |
+     v          v
+  FAQ Answer  Fallback
+      \         /
+       \       /
+        v     v
+     Streamlit
+        |
+        v
+    User sees
+      answer
+```
+
+## How to Run Locally
+
+### Requirements
+
 - Python 3 installed
-- Visual Studio Code (VS Code)
-- An internet connection for the one-time Streamlit installation
+- VS Code (recommended)
+- Git (optional, for cloning the repository)
 
-The chatbot itself reads its answers from the local FAQ file. It does not need an API key.
+### 1. Clone the repository
 
-## Set up and run in VS Code
+```bash
+git clone https://github.com/Harsha070904/ai-beginner-projects.git
+```
 
-### 1. Open the project folder
+### 2. Navigate to the project folder
 
-In VS Code, choose **File → Open Folder...** and open the `simple-faq-chatbot` folder.
+```bash
+cd ai-beginner-projects/01-simple-faq-chatbot
+```
 
-Open the built-in terminal by choosing **Terminal → New Terminal**. The commands below are for PowerShell, which is the usual VS Code terminal on Windows.
+### 3. Create a virtual environment
 
-### 2. Create a project-only Python environment
-
-Run this command in the terminal:
-
-```powershell
+```bash
 python -m venv .venv
 ```
 
-The `.venv` folder holds packages just for this project, keeping them separate from other Python projects.
-
-### 3. Turn on the project environment
+### 4. Activate the environment (Windows PowerShell)
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
-When it works, the terminal prompt starts with `(.venv)`.
+### 5. Install dependencies
 
-### 4. Install Streamlit
-
-```powershell
+```bash
 python -m pip install -r requirements.txt
 ```
 
-Wait for the installation to finish and for the terminal prompt to return.
+### 6. Run the application
 
-### 5. Start the chatbot
-
-```powershell
+```bash
 python -m streamlit run app.py
 ```
 
-Streamlit shows a local web address, usually `http://localhost:8501`. Open that address in your browser if it does not open automatically. Keep the terminal open while using the app.
+Open `http://localhost:8501` in your browser.
 
-To stop the chatbot, click the terminal and press **Ctrl+C**.
+## Running Automated Tests
 
-## How to use it
+The project includes automated tests written using pytest.
 
-1. Type a question in the box at the bottom of the chat page.
-2. Press Enter to send it.
-3. Read the chatbot's reply.
-4. Ask more questions in the same conversation.
-5. Select **Clear Chat** to start a fresh conversation.
+The tests cover:
 
-Try questions such as:
+- Shipping questions.
+- Order tracking.
+- Return policies.
+- Unknown questions.
+- Empty questions.
+- Question cleaning.
+- Fallback responses.
+- FAQ data validation.
 
-- `Hi`
-- `How long does shipping take?`
-- `How can I get a refund?`
-- `Can I change my shipping address?`
+Install pytest:
 
-## Add or change an FAQ
-
-Open `faq_data.json` in VS Code. Each FAQ is one object with three fields:
-
-```json
-{
-  "question": "What are your store hours?",
-  "keywords": ["hours", "open", "opening", "closed", "time"],
-  "answer": "Our online store is available all day, every day."
-}
+```bash
+python -m pip install pytest
 ```
 
-- **`question`** is an example of a question a person might ask.
-- **`keywords`** is a list of individual words the chatbot checks for.
-- **`answer`** is the reply the chatbot displays.
+Run the tests:
 
-When adding another FAQ to the list, put a comma after the previous FAQ object. Do not put a comma after the last object. JSON uses double quotes around text, so keep the quotes and commas in the right places.
+```bash
+python -m pytest -v
+```
 
-## How the matching works
+**Test Result:** All 8 tests passed.
 
-The chatbot changes the typed question to lowercase, replaces common punctuation with spaces, and removes extra spaces. It then checks whether any FAQ keywords are whole words in the question. The FAQ with the most matching keywords supplies the answer. If no keyword matches, the chatbot gives a friendly fallback message. Empty questions get a request to type something.
+## Docker Setup
 
-This is **simple keyword matching, not AI**. The chatbot does not understand meaning, context, or different ways of saying the same thing. For example, it may not recognize a synonym unless that word is added to an FAQ's keywords. If two FAQs have the same number of matching keywords, the first one in the JSON file is selected.
+Docker packages the application and its dependencies into a container so it can run consistently across different environments.
 
-Later, the matching could be improved with natural-language processing (NLP), which helps computers work with different forms of human language. This first version intentionally stays simple.
+### Build the Docker image
 
-## Troubleshooting
+Run inside the project directory:
 
-- **`python` is not recognized:** Install Python 3 and reopen VS Code so the terminal can find it.
-- **The terminal says the activation script is blocked:** You can run the environment's Python directly instead. Use `.venv\Scripts\python.exe -m pip install -r requirements.txt`, then `.venv\Scripts\python.exe -m streamlit run app.py`.
-- **The page cannot load FAQ data:** Make sure `faq_data.json` is in the same folder as `app.py` and that the JSON has valid brackets, commas, and double quotes.
-- **The chatbot gives the fallback for a question:** Check whether that question includes a whole word listed in an FAQ's `keywords`. Add a useful keyword if needed.
+```bash
+docker build -t simple-faq-chatbot:1.0 .
+```
+
+### Run the container
+
+```bash
+docker run -d -p 8501:8501 --name faq-chatbot simple-faq-chatbot:1.0
+```
+
+Open:
+
+`http://localhost:8501`
+
+### Stop the container
+
+```bash
+docker stop faq-chatbot
+```
+
+## Docker Hub
+
+The Docker image is published publicly on Docker Hub.
+
+**Docker Hub Repository:**
+
+https://hub.docker.com/r/harshitadevreddi/simple-faq-chatbot
+
+Pull the image:
+
+```bash
+docker pull harshitadevreddi/simple-faq-chatbot:1.0
+```
+
+## CI Pipeline Using GitHub Actions
+
+GitHub Actions automates the testing and Docker image build process whenever code is pushed to the `main` branch.
+
+### Current CI Workflow
+
+1. GitHub receives a code push.
+2. GitHub Actions checks out the repository.
+3. Python 3.10 is configured.
+4. Project dependencies and pytest are installed.
+5. Automated tests are executed.
+6. A Docker image is built.
+
+**Note:** Docker Hub publishing and Render deployment were configured manually. They are not yet automated in the current CI workflow.
+
+## Cloud Deployment
+
+The chatbot is deployed using Render.
+
+**Live Application:**
+
+https://simple-faq-chatbot.onrender.com
+
+The application is packaged as a Docker image and deployed as a web service.
+
+## Limitations
+
+This project uses basic keyword matching rather than Artificial Intelligence or Machine Learning.
+
+It does not currently support:
+
+- Understanding the meaning of questions.
+- Semantic search.
+- Natural-language generation.
+- Large Language Models (LLMs).
+- Embeddings or vector databases.
+- Retrieval-Augmented Generation (RAG).
+
+The chatbot can only answer questions using the FAQs and keywords stored in its JSON file.
+
+## Future Improvements
+
+Possible future enhancements include:
+
+- Semantic search.
+- LLM integration.
+- RAG-based document question answering.
+- Vector database integration.
+- Automated Docker image publishing and deployment.
+
+## Learning Outcomes
+
+Through this project, I learned:
+
+- Python application development.
+- Building a chatbot using Streamlit.
+- Working with JSON data.
+- Writing automated tests using pytest.
+- Containerizing applications using Docker.
+- Creating CI workflows using GitHub Actions.
+- Publishing Docker images to Docker Hub.
+- Deploying applications using Render.
+
+---
+
+**Author:** Harshita Devreddi
+
+**GitHub:** https://github.com/Harsha070904

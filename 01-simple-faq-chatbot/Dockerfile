@@ -17,5 +17,4 @@ COPY app.py chatbot.py faq_data.json ./
 # 6. Expose Streamlit port
 EXPOSE 8501
 
-# 7. Start the application
-CMD ["streamlit", "run", "app.py", "--server.address=0.0.0.0"]
+CMD ["sh", "-c", "streamlit run app.py --server.address=0.0.0.0 --server.port=${PORT:-8501}"]
