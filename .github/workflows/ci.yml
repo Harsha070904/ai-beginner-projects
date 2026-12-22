@@ -28,7 +28,7 @@ jobs:
           pip install pytest
 
       - name: Run Tests
-        run: pytest -v
+        run: python -m pytest -v
 
       - name: Build Docker Image
         run: docker build -t simple-faq-chatbot:latest .
