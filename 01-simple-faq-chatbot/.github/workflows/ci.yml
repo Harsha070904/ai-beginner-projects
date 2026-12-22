@@ -1,0 +1,37 @@
+
+name: FAQ Chatbot CI Pipeline
+
+# When should our robot start working?
+on:
+  push:
+    branches: [main]
+
+# What work should our robot perform?
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      # Step 1: Get our project code
+      - name: Get Project Code
+        uses: actions/checkout@v4
+
+      # Step 2: Install Python
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      # Step 3: Install project libraries
+      - name: Install Dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install pytest
+
+      # Step 4: Run automated tests
+      - name: Run Tests
+        run: pytest
+
+      # Step 5: Build Docker image
+      - name: Build Docker Image
+        run: docker build -t simple-faq-chatbot:latest .
