@@ -3,7 +3,7 @@
 import unittest
 
 from app.components.pdf_loader import PDFDocument, PDFPage
-from app.components.text_splitter import split_document
+from app.components.text_splitter import iter_page_chunks, split_document
 
 
 class SplitDocumentTests(unittest.TestCase):
@@ -100,6 +100,24 @@ class SplitDocumentTests(unittest.TestCase):
             split_document(document, chunk_overlap=-1)
         with self.assertRaises(ValueError):
             split_document(document, chunk_size=10, chunk_overlap=10)
+        with self.assertRaises(TypeError):
+            split_document(document, chunk_size=True)
+
+    def test_yields_page_chunks_incrementally_with_source_metadata(self) -> None:
+        page = PDFPage(page_number=8, text="0123456789abcdefghij")
+        chunks = iter_page_chunks(
+            page,
+            document_name="large.pdf",
+            document_metadata={"Title": "Large PDF"},
+            chunk_size=8,
+            chunk_overlap=2,
+        )
+
+        first_chunk = next(chunks)
+        self.assertEqual(first_chunk.metadata["source"], "large.pdf")
+        self.assertEqual(first_chunk.metadata["page_number"], 8)
+        self.assertEqual(first_chunk.metadata["Title"], "Large PDF")
+        self.assertTrue(next(chunks).page_content)
 
 
 if __name__ == "__main__":

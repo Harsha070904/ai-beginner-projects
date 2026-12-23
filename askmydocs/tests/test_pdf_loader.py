@@ -4,8 +4,10 @@ from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock, patch
 
 from pypdf import PdfWriter
+from pypdf.errors import PdfReadError
 from pypdf.generic import (
     DecodedStreamObject,
     DictionaryObject,
@@ -16,6 +18,7 @@ from app.components.pdf_loader import (
     EmptyPDFError,
     InvalidPDFError,
     load_pdf,
+    open_pdf_pages,
 )
 
 
@@ -98,6 +101,22 @@ class LoadPDFTests(unittest.TestCase):
         self.assertIn("Uploaded PDF text.", document.pages[0].text)
         self.assertEqual(uploaded_file.tell(), 5)
 
+    def test_streams_pages_with_filename_and_one_based_page_numbers(self) -> None:
+        uploaded_file = NamedBytesIO(
+            create_sample_pdf(["Page one.", "Page two."])
+        )
+        uploaded_file.seek(7)
+
+        with open_pdf_pages(uploaded_file) as pages:
+            first = next(pages)
+            second = next(pages)
+
+        self.assertEqual(first.name, "uploaded-sample.pdf")
+        self.assertEqual(first.page.page_number, 1)
+        self.assertEqual(first.metadata["Title"], "Sample PDF")
+        self.assertEqual(second.page.page_number, 2)
+        self.assertEqual(uploaded_file.tell(), 7)
+
     def test_rejects_a_valid_pdf_with_no_pages(self) -> None:
         empty_pdf = BytesIO()
         PdfWriter().write(empty_pdf)
@@ -108,6 +127,30 @@ class LoadPDFTests(unittest.TestCase):
     def test_rejects_invalid_pdf_data(self) -> None:
         with self.assertRaises(InvalidPDFError):
             load_pdf(BytesIO(b"This is not a PDF file."))
+
+    def test_rejects_encrypted_pdfs(self) -> None:
+        writer = PdfWriter()
+        writer.add_blank_page(width=612, height=792)
+        writer.encrypt("password")
+        encrypted_pdf = BytesIO()
+        writer.write(encrypted_pdf)
+
+        with self.assertRaisesRegex(InvalidPDFError, "encrypted"):
+            load_pdf(BytesIO(encrypted_pdf.getvalue()))
+
+    def test_wraps_page_extraction_errors_and_restores_upload_position(self) -> None:
+        page = Mock()
+        page.extract_text.side_effect = PdfReadError("broken page")
+        reader = Mock(is_encrypted=False, pages=[page], metadata=None)
+        uploaded_file = NamedBytesIO(b"unused by mocked reader")
+        uploaded_file.seek(4)
+
+        with patch("app.components.pdf_loader.PdfReader", return_value=reader):
+            with self.assertRaisesRegex(InvalidPDFError, "page 1"):
+                load_pdf(uploaded_file)
+
+        self.assertEqual(uploaded_file.tell(), 4)
+        reader.close.assert_called_once()
 
 
 if __name__ == "__main__":

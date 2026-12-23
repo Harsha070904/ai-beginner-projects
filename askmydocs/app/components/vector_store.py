@@ -33,6 +33,61 @@ def _normalise_rows(vectors: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(vectors / row_lengths, dtype=np.float32)
 
 
+def create_empty_vector_store(embedding_dimension: int) -> FAISSVectorStore:
+    """Create one empty inner-product FAISS index for incremental indexing."""
+    if isinstance(embedding_dimension, bool) or not isinstance(
+        embedding_dimension, int
+    ):
+        raise TypeError("embedding_dimension must be an integer.")
+    if embedding_dimension <= 0:
+        raise ValueError("embedding_dimension must be greater than zero.")
+
+    return FAISSVectorStore(
+        index=faiss.IndexFlatIP(embedding_dimension),
+        documents=[],
+        embedding_dimension=embedding_dimension,
+    )
+
+
+def add_embeddings(
+    vector_store: FAISSVectorStore,
+    chunks: Iterable[Document],
+    embeddings: Sequence[Sequence[float]] | np.ndarray,
+) -> None:
+    """Append one document/vector batch while preserving row alignment."""
+    if not isinstance(vector_store, FAISSVectorStore):
+        raise TypeError("vector_store must be a FAISSVectorStore.")
+    if chunks is None:
+        raise TypeError("chunks must be an iterable of LangChain Documents.")
+
+    documents = list(chunks)
+    if not documents:
+        raise ValueError("Cannot add an empty batch to a FAISS vector store.")
+    for index, document in enumerate(documents):
+        if not isinstance(document, Document):
+            raise TypeError(f"Chunk {index} is not a LangChain Document.")
+
+    try:
+        vector_rows = np.asarray(embeddings, dtype=np.float32)
+    except (TypeError, ValueError) as error:
+        raise ValueError("embeddings must be a rectangular numeric matrix.") from error
+
+    if vector_rows.ndim != 2:
+        raise ValueError("embeddings must be a 2D array with one row per chunk.")
+    if vector_rows.shape[0] != len(documents):
+        raise ValueError("There must be exactly one embedding row per chunk.")
+    if vector_rows.shape[1] != vector_store.embedding_dimension:
+        raise ValueError(
+            "Embedding dimensions must match the FAISS index dimension."
+        )
+    if not np.isfinite(vector_rows).all():
+        raise ValueError("Embedding vectors must contain only finite numbers.")
+
+    normalized_rows = _normalise_rows(vector_rows)
+    vector_store.index.add(normalized_rows)
+    vector_store.documents.extend(documents)
+
+
 def create_vector_store(
     chunks: Iterable[Document],
     embeddings: Sequence[Sequence[float]] | np.ndarray,
@@ -49,10 +104,6 @@ def create_vector_store(
     if not documents:
         raise ValueError("Cannot create a FAISS vector store without chunks.")
 
-    for index, document in enumerate(documents):
-        if not isinstance(document, Document):
-            raise TypeError(f"Chunk {index} is not a LangChain Document.")
-
     try:
         vector_rows = np.asarray(embeddings, dtype=np.float32)
     except (TypeError, ValueError) as error:
@@ -67,16 +118,9 @@ def create_vector_store(
     if not np.isfinite(vector_rows).all():
         raise ValueError("Embedding vectors must contain only finite numbers.")
 
-    normalized_rows = _normalise_rows(vector_rows)
-    dimension = normalized_rows.shape[1]
-    index = faiss.IndexFlatIP(dimension)
-    index.add(normalized_rows)
-
-    return FAISSVectorStore(
-        index=index,
-        documents=documents,
-        embedding_dimension=dimension,
-    )
+    vector_store = create_empty_vector_store(vector_rows.shape[1])
+    add_embeddings(vector_store, documents, vector_rows)
+    return vector_store
 
 
 def search_vector_store(
@@ -109,10 +153,14 @@ def search_vector_store(
         )
     if not np.isfinite(query_vector).all():
         raise ValueError("query_embedding must contain only finite numbers.")
+    if vector_store.index.ntotal != len(vector_store.documents):
+        raise ValueError("FAISS vectors and stored documents are out of alignment.")
 
     query_length = np.linalg.norm(query_vector)
     if not np.isfinite(query_length) or query_length == 0:
         raise ValueError("query_embedding must have a finite, non-zero length.")
+    if vector_store.index.ntotal == 0:
+        return []
 
     normalized_query = np.ascontiguousarray(
         (query_vector / query_length).reshape(1, -1),

@@ -13,6 +13,7 @@ from app.components.rag_pipeline import (
     ask_question,
     process_pdfs,
 )
+from app.components.upload_validation import validate_uploaded_files
 
 
 st.set_page_config(
@@ -48,12 +49,39 @@ def _initialise_session_state() -> None:
         st.session_state.chat_history = []
 
 
+def _file_digest(uploaded_file: object) -> str:
+    """Hash uploaded content via a buffer view or bounded reads."""
+    digest = hashlib.sha256()
+    get_buffer = getattr(uploaded_file, "getbuffer", None)
+    if callable(get_buffer):
+        digest.update(get_buffer())
+        return digest.hexdigest()
+
+    tell = getattr(uploaded_file, "tell", None)
+    seek = getattr(uploaded_file, "seek", None)
+    read = getattr(uploaded_file, "read", None)
+    if not callable(tell) or not callable(seek) or not callable(read):
+        raise ValueError("An uploaded file cannot be read safely.")
+
+    original_position = tell()
+    try:
+        seek(0)
+        while True:
+            block = read(1024 * 1024)
+            if not block:
+                break
+            digest.update(block)
+    finally:
+        seek(original_position)
+    return digest.hexdigest()
+
+
 def _upload_signature(uploaded_files: list) -> tuple[tuple[str, str], ...]:
     """Identify the selected files so an old index is not used for new PDFs."""
     return tuple(
         (
             uploaded_file.name,
-            hashlib.sha256(uploaded_file.getvalue()).hexdigest(),
+            _file_digest(uploaded_file),
         )
         for uploaded_file in uploaded_files
     )
@@ -87,33 +115,59 @@ with st.sidebar:
         "Choose PDF files",
         type=["pdf"],
         accept_multiple_files=True,
-        help="You can select more than one PDF.",
+        help="Choose up to 3 PDFs, each no larger than 10 MB (15 MB combined).",
     )
     uploaded_files = uploaded_files or []
 
+    upload_validation = validate_uploaded_files(uploaded_files)
+    current_signature = (
+        _upload_signature(uploaded_files)
+        if upload_validation.is_valid and uploaded_files
+        else None
+    )
     for uploaded_file in uploaded_files:
-        st.caption(f"📄 {uploaded_file.name}")
+        file_size_mb = uploaded_file.size / (1024 * 1024)
+        st.caption(f"📄 {uploaded_file.name} — {file_size_mb:.1f} MB")
 
-    current_signature = _upload_signature(uploaded_files)
     if (
         st.session_state.processed_documents is not None
-        and current_signature != st.session_state.processed_upload_signature
+        and (
+            not upload_validation.is_valid
+            or current_signature != st.session_state.processed_upload_signature
+        )
     ):
         st.session_state.processed_documents = None
         st.session_state.processed_upload_signature = None
         st.session_state.chat_history = []
         st.info("Your selected PDFs changed. Process them to start a new chat.")
 
+    for validation_error in upload_validation.errors:
+        st.warning(validation_error)
+
     process_clicked = st.button(
         "Process Documents",
         type="primary",
-        disabled=not uploaded_files,
+        disabled=not uploaded_files or not upload_validation.is_valid,
         use_container_width=True,
     )
     if process_clicked:
         try:
-            with st.spinner("Reading PDFs and building the search index..."):
+            with st.status(
+                "Processing selected PDFs...",
+                expanded=True,
+            ) as processing_status:
+                processing_status.update(
+                    label=(
+                        "Extracting pages, creating chunks, and embedding "
+                        "in small batches..."
+                    ),
+                    state="running",
+                )
                 processed_documents = process_pdfs(uploaded_files)
+                processing_status.update(
+                    label="PDF processing and indexing complete.",
+                    state="complete",
+                )
             st.session_state.processed_documents = processed_documents
             st.session_state.processed_upload_signature = current_signature
             st.session_state.chat_history = []

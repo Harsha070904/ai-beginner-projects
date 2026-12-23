@@ -7,6 +7,8 @@ from langchain_core.documents import Document
 
 from app.components.vector_store import (
     FAISSVectorStore,
+    add_embeddings,
+    create_empty_vector_store,
     create_vector_store,
     search_vector_store,
 )
@@ -95,6 +97,32 @@ class VectorStoreTests(unittest.TestCase):
             search_vector_store(self.vector_store, [1.0, 0.0], top_k=0)
         with self.assertRaises(ValueError):
             search_vector_store(self.vector_store, [0.0, 0.0])
+
+    def test_adds_embedding_batches_without_losing_document_alignment(self) -> None:
+        vector_store = create_empty_vector_store(2)
+        add_embeddings(vector_store, self.chunks[:2], self.embeddings[:2])
+        add_embeddings(vector_store, self.chunks[2:], self.embeddings[2:])
+
+        self.assertEqual(vector_store.index.ntotal, 3)
+        self.assertEqual(
+            [document.page_content for document in vector_store.documents],
+            [document.page_content for document in self.chunks],
+        )
+        result = search_vector_store(vector_store, [0.0, 1.0], top_k=1)[0]
+        self.assertEqual(result.document.metadata["source"], "cookbook.pdf")
+        self.assertEqual(result.document.metadata["page_number"], 3)
+
+    def test_rejects_incremental_batches_with_mismatched_dimensions(self) -> None:
+        vector_store = create_empty_vector_store(2)
+        with self.assertRaises(ValueError):
+            add_embeddings(vector_store, self.chunks[:1], [[1.0, 0.0, 1.0]])
+        self.assertEqual(vector_store.index.ntotal, 0)
+        self.assertEqual(vector_store.documents, [])
+
+    def test_search_on_a_valid_empty_index_returns_no_results(self) -> None:
+        vector_store = create_empty_vector_store(2)
+
+        self.assertEqual(search_vector_store(vector_store, [1.0, 0.0]), [])
 
 
 if __name__ == "__main__":

@@ -1,16 +1,25 @@
 """Tests for end-to-end RAG pipeline orchestration without live API calls."""
 
 import unittest
+from contextlib import contextmanager
+from io import BytesIO
 from unittest.mock import call, patch
 
 import numpy as np
 from langchain_core.documents import Document
+from pypdf import PdfWriter
+from pypdf.generic import (
+    DecodedStreamObject,
+    DictionaryObject,
+    NameObject,
+)
 
 from app.components.llm import GroqRequestError
 from app.components.pdf_loader import (
     InvalidPDFError,
     PDFDocument,
     PDFPage,
+    PDFPageRecord,
 )
 from app.components.rag_pipeline import (
     EmptyDocumentError,
@@ -23,6 +32,53 @@ from app.components.vector_store import (
     SearchResult,
     create_vector_store,
 )
+
+
+@contextmanager
+def page_stream(pdf_document: PDFDocument):
+    """Provide one PDF's pages through the streaming loader interface."""
+    yield iter(
+        PDFPageRecord(pdf_document.name, pdf_document.metadata, page)
+        for page in pdf_document.pages
+    )
+
+
+def create_text_pdf(page_texts: list[str]) -> bytes:
+    """Create a small text PDF for the complete pipeline integration test."""
+    writer = PdfWriter()
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    font_reference = writer._add_object(font)
+
+    for text in page_texts:
+        page = writer.add_blank_page(width=612, height=792)
+        page[NameObject("/Resources")] = DictionaryObject(
+            {
+                NameObject("/Font"): DictionaryObject(
+                    {NameObject("/F1"): font_reference}
+                )
+            }
+        )
+        content = DecodedStreamObject()
+        content.set_data(
+            f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode("utf-8")
+        )
+        page[NameObject("/Contents")] = writer._add_object(content)
+
+    pdf_bytes = BytesIO()
+    writer.write(pdf_bytes)
+    return pdf_bytes.getvalue()
+
+
+class NamedPDF(BytesIO):
+    """A seekable uploaded-file stand-in that preserves its original name."""
+
+    name = "integration.pdf"
 
 
 class RAGPipelineTests(unittest.TestCase):
@@ -54,18 +110,22 @@ class RAGPipelineTests(unittest.TestCase):
     def test_processes_one_pdf_into_a_reusable_index(self) -> None:
         embeddings = np.array([[1.0, 0.0]], dtype=np.float32)
 
+        def fake_embedding_batches(chunks, model_name, batch_size):
+            self.assertEqual(list(chunks), [self.chunk])
+            yield [self.chunk], embeddings
+
         with (
             patch(
-                "app.components.rag_pipeline.load_pdf",
-                return_value=self.pdf_document,
-            ),
+                "app.components.rag_pipeline.open_pdf_pages",
+                return_value=page_stream(self.pdf_document),
+            ) as open_mock,
             patch(
-                "app.components.rag_pipeline.split_document",
-                return_value=[self.chunk],
+                "app.components.rag_pipeline.iter_page_chunks",
+                return_value=iter([self.chunk]),
             ) as split_mock,
             patch(
-                "app.components.rag_pipeline.embed_chunks",
-                return_value=embeddings,
+                "app.components.rag_pipeline.iter_embedding_batches",
+                side_effect=fake_embedding_batches,
             ) as embed_mock,
         ):
             processed = process_pdfs(
@@ -78,14 +138,18 @@ class RAGPipelineTests(unittest.TestCase):
         self.assertEqual(processed.document_names, ("guide.pdf",))
         self.assertEqual(processed.chunk_count, 1)
         self.assertEqual(processed.vector_store.index.ntotal, 1)
+        open_mock.assert_called_once_with("guide.pdf")
         split_mock.assert_called_once_with(
-            self.pdf_document,
+            self.pdf_document.pages[0],
+            document_name="guide.pdf",
+            document_metadata=self.pdf_document.metadata,
             chunk_size=500,
             chunk_overlap=50,
         )
         embed_mock.assert_called_once_with(
-            [self.chunk],
+            unittest.mock.ANY,
             model_name="test-model",
+            batch_size=8,
         )
 
     def test_processes_multiple_pdfs_and_keeps_each_source(self) -> None:
@@ -108,18 +172,28 @@ class RAGPipelineTests(unittest.TestCase):
             metadata={"source": "second.pdf", "page_number": 1},
         )
 
+        embedded_chunk_batches = []
+
+        def fake_embedding_batches(chunks, model_name, batch_size):
+            chunk_batch = list(chunks)
+            embedded_chunk_batches.append(chunk_batch)
+            yield chunk_batch, np.array(
+                [[1.0, 0.0], [0.0, 1.0]],
+                dtype=np.float32,
+            )
+
         with (
             patch(
-                "app.components.rag_pipeline.load_pdf",
-                side_effect=[first_pdf, second_pdf],
+                "app.components.rag_pipeline.open_pdf_pages",
+                side_effect=[page_stream(first_pdf), page_stream(second_pdf)],
             ) as load_mock,
             patch(
-                "app.components.rag_pipeline.split_document",
+                "app.components.rag_pipeline.iter_page_chunks",
                 side_effect=[[first_chunk], [second_chunk]],
             ),
             patch(
-                "app.components.rag_pipeline.embed_chunks",
-                return_value=np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32),
+                "app.components.rag_pipeline.iter_embedding_batches",
+                side_effect=fake_embedding_batches,
             ) as embed_mock,
         ):
             processed = process_pdfs(["first.pdf", "second.pdf"])
@@ -135,11 +209,69 @@ class RAGPipelineTests(unittest.TestCase):
                 call("second.pdf"),
             ]
         )
-        embedded_chunks = embed_mock.call_args.args[0]
         self.assertEqual(
-            [chunk.metadata["source"] for chunk in embedded_chunks],
+            [
+                chunk.metadata["source"]
+                for batch in embedded_chunk_batches
+                for chunk in batch
+            ],
             ["first.pdf", "second.pdf"],
         )
+
+    def test_end_to_end_processing_keeps_page_citations(self) -> None:
+        uploaded_pdf = NamedPDF(
+            create_text_pdf(
+                [
+                    "First page text about apples.",
+                    "Second page text about trains.",
+                ]
+            )
+        )
+
+        class FakeEmbeddingModel:
+            def embed(self, texts, batch_size):
+                return iter(
+                    [
+                        np.array(
+                            [1.0, 0.0]
+                            if "first" in text.lower()
+                            else [0.0, 1.0],
+                            dtype=np.float32,
+                        )
+                        for text in texts
+                    ]
+                )
+
+        with (
+            patch(
+                "app.components.embeddings._load_model",
+                return_value=FakeEmbeddingModel(),
+            ),
+            patch(
+                "app.components.rag_pipeline.generate_answer",
+                return_value="The first page discusses apples.",
+            ),
+        ):
+            processed = process_pdfs(uploaded_pdf)
+            response = ask_question("What is on the first page?", processed)
+
+        self.assertEqual(processed.document_names, ("integration.pdf",))
+        self.assertEqual(processed.chunk_count, 2)
+        self.assertEqual(response.answer, "The first page discusses apples.")
+        self.assertGreaterEqual(len(response.sources), 1)
+
+        first_page_source = next(
+            (
+                source
+                for source in response.sources
+                if source.source == "integration.pdf"
+                and source.page_number == 1
+                and "apples" in source.passage
+            ),
+            None,
+        )
+
+        self.assertIsNotNone(first_page_source)
 
     def test_raises_a_clear_error_when_a_pdf_has_no_text_chunks(self) -> None:
         blank_pdf = PDFDocument(
@@ -149,18 +281,20 @@ class RAGPipelineTests(unittest.TestCase):
         )
 
         with (
-            patch("app.components.rag_pipeline.load_pdf", return_value=blank_pdf),
-            patch("app.components.rag_pipeline.split_document", return_value=[]),
-            patch("app.components.rag_pipeline.embed_chunks") as embed_mock,
+            patch(
+                "app.components.rag_pipeline.open_pdf_pages",
+                return_value=page_stream(blank_pdf),
+            ),
+            patch("app.components.embeddings._load_model") as load_model,
         ):
             with self.assertRaisesRegex(EmptyDocumentError, "scanned.pdf"):
                 process_pdfs("scanned.pdf")
 
-        embed_mock.assert_not_called()
+        load_model.assert_not_called()
 
     def test_propagates_invalid_pdf_errors(self) -> None:
         with patch(
-            "app.components.rag_pipeline.load_pdf",
+            "app.components.rag_pipeline.open_pdf_pages",
             side_effect=InvalidPDFError("not a valid PDF"),
         ):
             with self.assertRaises(InvalidPDFError):

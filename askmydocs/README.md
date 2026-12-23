@@ -3,6 +3,10 @@
 AskMyDocs will let you upload a PDF, ask questions about it, and receive answers
 grounded in passages retrieved from that PDF.
 
+The Streamlit upload limits are three PDFs, at most 10 MB per PDF and 15 MB
+combined. The app extracts pages and creates embeddings incrementally, then
+keeps the FAISS index and its source documents in session memory.
+
 ## Learning stages
 
 We are building this project one step at a time. At the end of Stage 1, this
@@ -42,8 +46,10 @@ put your own Groq API key in `.env`. Never share or commit `.env`.
 
 ## Stage 2: Test PDF text extraction
 
-The PDF loader uses PyPDF to extract text one page at a time. From the
-`askmydocs` folder, run:
+The PDF loader uses PyPDF to expose pages one at a time to the processing
+pipeline. The compatibility helper `load_pdf` still returns a complete
+`PDFDocument`; the main processing pipeline uses the streaming page interface.
+From the `askmydocs` folder, run:
 
 ```powershell
 python -m unittest discover -s tests -p "test_pdf_loader.py" -v
@@ -64,9 +70,11 @@ python -m unittest discover -s tests -p "test_text_splitter.py" -v
 
 ## Stage 4: Test text embeddings
 
-The embedding function uses Hugging Face's `sentence-transformers/all-MiniLM-L6-v2`
-model. The first run downloads the model files into your local Hugging Face
-cache; later runs reuse them. From the `askmydocs` folder, run:
+The embedding function uses FastEmbed and ONNX Runtime with the
+`sentence-transformers/all-MiniLM-L6-v2` model. Embeddings are processed in
+batches of eight by default, and the loaded model is reused in the process.
+The first run downloads the model files into your local cache; later runs reuse
+them. From the `askmydocs` folder, run:
 
 ```powershell
 python -m unittest discover -s tests -p "test_embeddings.py" -v
@@ -114,10 +122,10 @@ chunks and returns an answer with source citations.
 
 ```text
 PDF file(s)
-  -> load_pdf
-  -> split_document
-  -> embed_chunks
-  -> create_vector_store
+  -> open_pdf_pages
+  -> iter_page_chunks
+  -> iter_embedding_batches
+  -> add_embeddings
   -> ProcessedDocuments (reusable)
 
 Question + ProcessedDocuments
@@ -148,3 +156,16 @@ The app only processes selected PDFs when you click **Process Documents**. It
 keeps the processed FAISS index in Streamlit's session state, so asking another
 question does not process the PDFs again. Uploaded PDF contents and the `.env`
 file should remain private and must not be committed to Git.
+
+Run the complete test suite and check installed dependency consistency from
+the `askmydocs` folder:
+
+```powershell
+python -m pytest tests/ -v
+python -m pip check
+```
+
+The embedding unit tests use a small fake model by default so the full test
+suite does not allocate the ONNX session. To run the four model-backed checks
+separately, set `ASKMYDOCS_RUN_MODEL_TESTS=1` before running
+`python -m pytest tests/test_embeddings.py -v`.

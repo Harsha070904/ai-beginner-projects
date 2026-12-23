@@ -1,21 +1,25 @@
 """Connect PDF processing, retrieval, and grounded answer generation."""
 
 import os
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
-import numpy as np
 from langchain_core.documents import Document
 
-from app.components.embeddings import DEFAULT_MODEL_NAME, embed_chunks
+from app.components.embeddings import (
+    DEFAULT_MODEL_NAME,
+    EMBEDDING_BATCH_SIZE,
+    iter_embedding_batches,
+)
 from app.components.llm import generate_answer
-from app.components.pdf_loader import PDFDocument, PDFSource, load_pdf
+from app.components.pdf_loader import PDFSource, open_pdf_pages
 from app.components.retriever import retrieve_chunks
-from app.components.text_splitter import split_document
+from app.components.text_splitter import iter_page_chunks
 from app.components.vector_store import (
     FAISSVectorStore,
     SearchResult,
-    create_vector_store,
+    add_embeddings,
+    create_empty_vector_store,
 )
 
 
@@ -85,37 +89,55 @@ def process_pdfs(
     chunk_size: int = 1000,
     chunk_overlap: int = 200,
     embedding_model_name: str = DEFAULT_MODEL_NAME,
+    embedding_batch_size: int = EMBEDDING_BATCH_SIZE,
 ) -> ProcessedDocuments:
-    """Load PDFs once, split their pages, embed chunks, and build a FAISS index."""
+    """Stream PDF pages and embedding batches into one reusable FAISS index."""
     sources = _normalise_pdf_sources(pdf_sources)
-    all_chunks: list[Document] = []
     document_names: list[str] = []
 
-    for source in sources:
-        pdf_document: PDFDocument = load_pdf(source)
-        chunks = split_document(
-            pdf_document,
-            chunk_size=chunk_size,
-            chunk_overlap=chunk_overlap,
-        )
-        if not chunks:
-            raise EmptyDocumentError(
-                f"'{pdf_document.name}' has no extractable text to search."
-            )
+    def chunks_from_pdfs() -> Iterator[Document]:
+        for source in sources:
+            page_chunk_count = 0
+            file_name: str | None = None
+            with open_pdf_pages(source) as pages:
+                for page_record in pages:
+                    if file_name is None:
+                        file_name = page_record.name
+                        document_names.append(page_record.name)
+                    for chunk in iter_page_chunks(
+                        page_record.page,
+                        document_name=page_record.name,
+                        document_metadata=page_record.metadata,
+                        chunk_size=chunk_size,
+                        chunk_overlap=chunk_overlap,
+                    ):
+                        page_chunk_count += 1
+                        yield chunk
 
-        document_names.append(pdf_document.name)
-        all_chunks.extend(chunks)
+            if not page_chunk_count:
+                raise EmptyDocumentError(
+                    f"'{file_name or source}' has no extractable text to search."
+                )
 
-    embeddings: np.ndarray = embed_chunks(
-        all_chunks,
+    vector_store: FAISSVectorStore | None = None
+    chunk_count = 0
+    for chunk_batch, embedding_batch in iter_embedding_batches(
+        chunks_from_pdfs(),
         model_name=embedding_model_name,
-    )
-    vector_store = create_vector_store(all_chunks, embeddings)
+        batch_size=embedding_batch_size,
+    ):
+        if vector_store is None:
+            vector_store = create_empty_vector_store(embedding_batch.shape[1])
+        add_embeddings(vector_store, chunk_batch, embedding_batch)
+        chunk_count += len(chunk_batch)
+
+    if vector_store is None:
+        raise EmptyDocumentError("No extractable text chunks were found.")
 
     return ProcessedDocuments(
         vector_store=vector_store,
         document_names=tuple(document_names),
-        chunk_count=len(all_chunks),
+        chunk_count=chunk_count,
     )
 
 
