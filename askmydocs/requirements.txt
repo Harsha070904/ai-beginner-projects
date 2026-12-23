@@ -1,0 +1,18 @@
+# Streamlit interface and PDF reading
+streamlit==1.46.1
+pypdf==5.7.0
+
+# LangChain integrations used by the RAG pipeline
+langchain==0.3.27
+langchain-community==0.3.27
+langchain-text-splitters==0.3.9
+langchain-huggingface==0.3.1
+langchain-groq==0.3.8
+groq==0.37.1
+
+# Hugging Face embeddings and local FAISS similarity search
+sentence-transformers==4.1.0
+faiss-cpu==1.11.0
+
+# Read secret settings from a local .env file
+python-dotenv==1.1.1
